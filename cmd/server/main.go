@@ -5,8 +5,8 @@ import (
 	"log"
 	"net/http"
 
-
 	"github.com/Abhishke391/mediastore/internal/config"
+	"github.com/Abhishke391/mediastore/internal/database"
 	"github.com/Abhishke391/mediastore/internal/handlers"
 	"github.com/Abhishke391/mediastore/internal/storage"
 	"github.com/gorilla/mux"
@@ -17,9 +17,14 @@ func main() {
 	cfg := config.LoadConfig()
 	fmt.Printf("Starting MediaStore on port %s...\n", cfg.Port)
 
+	err := database.Connect(cfg.DatabasePath)
+	if err != nil {
+		log.Fatal("Failed to connect to database:", err)
+	}
+
 	store := storage.NewDiskStorage(cfg.UploadPath)
 
-	uploadHandler := handlers.NewUploadHandler(store)
+	uploadHandler := handlers.NewUploadHandler(store, database.GetDB(), cfg.BaseURL)
 
 	router := mux.NewRouter()
 

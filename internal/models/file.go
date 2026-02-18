@@ -3,15 +3,22 @@ package models
 import "time"
 
 type File struct {
-	ID		string      `json:"id"`
-	OriginalName	string	`json:"original_name"`
-	Size		int64       `json:"size"`
-	StoragePath	string	`json:"storage_path"`
-	FileType	string	`json:"file_type"`
-	UploadedAt	time.Time   `json:"uploaded_at"`
-	UserID		string      `json:"user_id"`
+	ID             uint      `json:"id" gorm:"primaryKey"`
+	UserID         uint      `json:"user_id" gorm:"not null;index"`
+	OriginalName   string    `json:"original_name" gorm:"not null"`
+	StoredFilename string    `json:"stored_filename" gorm:"unique;not null"` 
+	StoragePath    string    `json:"storage_path" gorm:"not null"`
+	FileType       string    `json:"file_type"`
+	Size           int64     `json:"size"`
+	UploadedAt     time.Time `json:"uploaded_at"`
+	
+	User User `json:"user" gorm:"foreignKey:UserID"`
 }
 
 func (f File) SizeInMB() float64 {
 	return float64(f.Size) / (1024 * 1024)
+}
+
+func (f File) PublicURL(baseURL string) string {
+	return baseURL + "/files/" + f.StoredFilename
 }

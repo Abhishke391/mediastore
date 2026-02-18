@@ -6,6 +6,8 @@ type Config struct {
 	Port	string 
 	UploadPath string
 	MaxFileSize int64
+	DatabasePath string
+	BaseURL     string
 }
 
 func LoadConfig() *Config {
@@ -13,6 +15,8 @@ func LoadConfig() *Config {
 		Port: getEnv("PORT", "8080"),
 		UploadPath: getEnv("UPLOAD_PATH", "./uploads"),
 		MaxFileSize: 10 * 1024 * 1024,
+		DatabasePath: getEnv("DATABASE_PATH", "./mediastore.db"),
+		BaseURL: getEnv("BASE_URL", "http://localhost:8080"),
 	}
 }
 

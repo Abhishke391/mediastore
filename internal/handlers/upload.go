@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"path/filepath"
@@ -12,15 +11,20 @@ import (
 	"github.com/Abhishke391/mediastore/internal/storage"
 	"github.com/google/uuid"
 	"github.com/gorilla/mux"
+	"gorm.io/gorm"
 )
 
 type UploadHandler struct {
 	Storage storage.Storage
+	DB 	*gorm.DB
+	BaseURL string
 }
 
-func NewUploadHandler(storage storage.Storage) *UploadHandler {
+func NewUploadHandler(storage storage.Storage, db *gorm.DB, baseURL string) *UploadHandler {
 	return &UploadHandler{
 		Storage: storage,
+		DB: db,
+		BaseURL: baseURL,
 	}
 }
 
@@ -54,13 +58,20 @@ func (h *UploadHandler) Upload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	fileModel := models.File{
-		ID:           fileID,
-		OriginalName: header.Filename,
-		Size:         header.Size,
-		FileType:     header.Header.Get("Content-Type"),
-		UploadedAt:   time.Now(),
-		StoragePath:  storagePath,
-		UserID:       "user_123",
+		UserID:         1, // TODO: Get from auth - for now hardcoded
+		OriginalName:   header.Filename,
+		StoredFilename: storedFilename,
+		StoragePath:    storagePath,
+		FileType:       header.Header.Get("Content-Type"),
+		Size:           header.Size,
+		UploadedAt:     time.Now(),
+	}
+
+	result := h.DB.Create(&fileModel)
+	if result.Error != nil {
+		h.Storage.Delete(storedFilename)
+		respondError(w, "Failed to save file metadata", http.StatusInternalServerError)
+		return
 	}
 
 	respondJSON(w, map[string]interface{}{
@@ -71,7 +82,7 @@ func (h *UploadHandler) Upload(w http.ResponseWriter, r *http.Request) {
 			"size":          fileModel.Size,
 			"size_mb":       fileModel.SizeInMB(),
 			"type":          fileModel.FileType,
-			"url":           fmt.Sprintf("http://localhost:8080/files/%s", fileModel.ID+ext),
+			"url":           fileModel.PublicURL(h.BaseURL),
 			"uploaded_at":   fileModel.UploadedAt,
 		},
 	})
@@ -82,33 +93,61 @@ func (h *UploadHandler) ServeFile(w http.ResponseWriter, r *http.Request) {
 	filename := vars["filename"]
 
 	if filename == "" {
-		respondError(w, "Filename is required", http.StatusBadRequest)
+		respondError(w, "Filename required", http.StatusBadRequest)
 		return
 	}
 
-	if !h.Storage.Exists(filename) {
+	// 2. Check if file exists in database
+	var file models.File
+	result := h.DB.Where("stored_filename = ?", filename).First(&file)
+	if result.Error != nil {
 		respondError(w, "File not found", http.StatusNotFound)
 		return
 	}
 
+	// 3. Get file data from storage
 	data, err := h.Storage.Get(filename)
 	if err != nil {
 		respondError(w, "Failed to read file", http.StatusInternalServerError)
 		return
 	}
 
-	contentType := detectContentType(filename)
+	// 4. Set content type
+	w.Header().Set("Content-Type", file.FileType)
 
-	w.Header().Set("Content-Type", contentType)
+	// 5. Send file
 	w.Write(data)
 }
 
 func (h *UploadHandler) ListFiles(w http.ResponseWriter, r *http.Request) {
-	// For now, just return a simple message
-	// Later we'll add database to track all files
+	var files []models.File
+
+	// Get all files from database
+	// TODO: Add pagination, filtering by user
+	result := h.DB.Order("uploaded_at DESC").Find(&files)
+	if result.Error != nil {
+		respondError(w, "Failed to fetch files", http.StatusInternalServerError)
+		return
+	}
+
+	// Build response
+	fileList := make([]map[string]interface{}, len(files))
+	for i, file := range files {
+		fileList[i] = map[string]interface{}{
+			"id":            file.ID,
+			"original_name": file.OriginalName,
+			"size":          file.Size,
+			"size_mb":       file.SizeInMB(),
+			"type":          file.FileType,
+			"url":           file.PublicURL(h.BaseURL),
+			"uploaded_at":   file.UploadedAt,
+		}
+	}
+
 	respondJSON(w, map[string]interface{}{
 		"success": true,
-		"message": "File listing coming soon - need database first!",
+		"count":   len(files),
+		"files":   fileList,
 	})
 }
 
