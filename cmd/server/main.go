@@ -1,0 +1,42 @@
+package main
+
+import (
+	"fmt"
+	"log"
+	"net/http"
+
+
+	"github.com/Abhishke391/mediastore/internal/config"
+	"github.com/Abhishke391/mediastore/internal/handlers"
+	"github.com/Abhishke391/mediastore/internal/storage"
+	"github.com/gorilla/mux"
+)
+
+func main() {
+	
+	cfg := config.LoadConfig()
+	fmt.Printf("Starting MediaStore on port %s...\n", cfg.Port)
+
+	store := storage.NewDiskStorage(cfg.UploadPath)
+
+	uploadHandler := handlers.NewUploadHandler(store)
+
+	router := mux.NewRouter()
+
+	router.HandleFunc("/api/upload", uploadHandler.Upload).Methods("POST")
+	router.HandleFunc("/files/{filename}", uploadHandler.ServeFile).Methods("GET")
+	router.HandleFunc("/api/files", uploadHandler.ListFiles).Methods("GET")
+	router.HandleFunc("/health", healthCheck).Methods("GET")
+
+	fmt.Println("Server ready")
+	fmt.Println("✓ Upload endpoint: http://localhost:8080/api/upload")
+	fmt.Println("✓ Health check: http://localhost:8080/health")
+
+	log.Fatal(http.ListenAndServe(":"+cfg.Port, router))
+
+}
+
+func healthCheck(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Write([]byte(`{"status":"healthy","service":"mediastore"}`))
+}
