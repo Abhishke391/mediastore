@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/Abhishke391/mediastore/internal/middleware"
 	"github.com/Abhishke391/mediastore/internal/models"
 	"github.com/Abhishke391/mediastore/internal/storage"
 	"github.com/google/uuid"
@@ -58,7 +59,7 @@ func (h *UploadHandler) Upload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	fileModel := models.File{
-		UserID:         1, // TODO: Get from auth - for now hardcoded
+		UserID:         getUserID(r), 
 		OriginalName:   header.Filename,
 		StoredFilename: storedFilename,
 		StoragePath:    storagePath,
@@ -122,9 +123,8 @@ func (h *UploadHandler) ServeFile(w http.ResponseWriter, r *http.Request) {
 func (h *UploadHandler) ListFiles(w http.ResponseWriter, r *http.Request) {
 	var files []models.File
 
-	// Get all files from database
-	// TODO: Add pagination, filtering by user
-	result := h.DB.Order("uploaded_at DESC").Find(&files)
+	userID := getUserID(r)
+	result := h.DB.Where("user_id = ?", userID).Order("uploaded_at DESC").Find(&files)
 	if result.Error != nil {
 		respondError(w, "Failed to fetch files", http.StatusInternalServerError)
 		return
@@ -149,6 +149,14 @@ func (h *UploadHandler) ListFiles(w http.ResponseWriter, r *http.Request) {
 		"count":   len(files),
 		"files":   fileList,
 	})
+}
+
+func getUserID(r *http.Request) uint {
+	user := middleware.GetUserFromContext(r)
+	if user == nil {
+		return 0
+	}
+	return user.ID
 }
 
 func detectContentType(filename string) string {
