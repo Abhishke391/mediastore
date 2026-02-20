@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/Abhishke391/mediastore/internal/middleware"
 	"github.com/Abhishke391/mediastore/internal/models"
+	"github.com/Abhishke391/mediastore/internal/services"
 	"github.com/Abhishke391/mediastore/internal/storage"
 	"github.com/google/uuid"
 	"github.com/gorilla/mux"
@@ -19,13 +21,15 @@ type UploadHandler struct {
 	Storage storage.Storage
 	DB 	*gorm.DB
 	BaseURL string
+	ImageService *services.ImageService
 }
 
-func NewUploadHandler(storage storage.Storage, db *gorm.DB, baseURL string) *UploadHandler {
+func NewUploadHandler(storage storage.Storage, db *gorm.DB, baseURL string, imageService *services.ImageService) *UploadHandler {
 	return &UploadHandler{
 		Storage: storage,
 		DB: db,
 		BaseURL: baseURL,
+		ImageService: imageService,
 	}
 }
 
@@ -75,17 +79,35 @@ func (h *UploadHandler) Upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	//create image variants if it's an image
+	var variants []services.ImageVariant
+	if h.ImageService.IsImage(storedFilename) {
+		variants, err = h.ImageService.ProcessImageVariants(storagePath, storedFilename)
+		if err != nil {
+			fmt.Printf("Warning: Failed to create image variants: %v\n", err)
+		}
+	}
+
+	response := map[string]interface{}{
+		"id":            fileModel.ID,
+		"original_name": fileModel.OriginalName,
+		"size":          fileModel.Size,
+		"size_mb":       fileModel.SizeInMB(),
+		"type":          fileModel.FileType,
+		"url":           fileModel.PublicURL(h.BaseURL),
+		"uploaded_at":   fileModel.UploadedAt,
+	}
+
+	if len(variants) > 0 {
+		variantURLs := make(map[string]string)
+		for _, variant := range variants {
+			variantURLs[variant.Name] = h.BaseURL + "/files/" + variant.Filename
+		}
+		response["variants"] = variantURLs
+	}
 	respondJSON(w, map[string]interface{}{
 		"success": true,
-		"file": map[string]interface{}{
-			"id":            fileModel.ID,
-			"original_name": fileModel.OriginalName,
-			"size":          fileModel.Size,
-			"size_mb":       fileModel.SizeInMB(),
-			"type":          fileModel.FileType,
-			"url":           fileModel.PublicURL(h.BaseURL),
-			"uploaded_at":   fileModel.UploadedAt,
-		},
+		"file":    response,
 	})
 }
 
@@ -114,7 +136,8 @@ func (h *UploadHandler) ServeFile(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 4. Set content type
-	w.Header().Set("Content-Type", file.FileType)
+	contentType := detectContentType(filename)
+	w.Header().Set("Content-Type", contentType)
 
 	// 5. Send file
 	w.Write(data)
@@ -133,7 +156,7 @@ func (h *UploadHandler) ListFiles(w http.ResponseWriter, r *http.Request) {
 	// Build response
 	fileList := make([]map[string]interface{}, len(files))
 	for i, file := range files {
-		fileList[i] = map[string]interface{}{
+		fileInfo := map[string]interface{}{
 			"id":            file.ID,
 			"original_name": file.OriginalName,
 			"size":          file.Size,
@@ -142,6 +165,13 @@ func (h *UploadHandler) ListFiles(w http.ResponseWriter, r *http.Request) {
 			"url":           file.PublicURL(h.BaseURL),
 			"uploaded_at":   file.UploadedAt,
 		}
+		if h.ImageService.IsImage(file.StoredFilename) {
+			variants := h.buildVariantURLs(file.StoredFilename)
+			if len(variants) > 0 {
+				fileInfo["variants"] = variants
+			}
+		}
+		fileList[i] = fileInfo
 	}
 
 	respondJSON(w, map[string]interface{}{
@@ -189,4 +219,91 @@ func respondError(w http.ResponseWriter, message string, statusCode int) {
 		"success": false,
 		"error":   message,
 	})
+}
+
+func (h *UploadHandler) buildVariantURLs(storedFilename string) map[string]string {
+
+	ext := filepath.Ext(storedFilename)
+	nameWithoutExt := storedFilename[:len(storedFilename)-len(ext)]
+
+	variants := map[string]string{}
+
+	variantName := []string{"thumbnail", "medium", "large"}
+
+	for _, variant := range variantName {
+		variantFilename := fmt.Sprintf("%s_%s%s", nameWithoutExt, variant, ext)
+
+		if h.Storage.Exists(variantFilename) {
+			variants[variant] = h.BaseURL + "/files/" + variantFilename
+		}
+	}
+
+	return variants
+
+}
+
+func (h *UploadHandler) DeleteFile(w http.ResponseWriter, r *http.Request) {
+
+	vars := mux.Vars(r)
+	fileID := vars["id"]
+
+	if fileID == "" {
+		respondError(w, "file id not found", http.StatusBadRequest)
+		return
+	}
+
+	var file models.File
+	results := h.DB.First(&file, fileID)
+
+	if results.Error != nil {
+		respondError(w, "Data not found", http.StatusNotFound)
+		return
+	}
+
+	userID := getUserID(r)
+	if file.UserID != userID {
+		respondError(w, "Not authorized", http.StatusForbidden)
+		return
+	}
+
+	err := h.Storage.Delete(file.StoredFilename)
+	if err != nil {
+		fmt.Printf("Warning: Failed to delete file from storage: %v\n", err)
+	}
+
+	if h.ImageService.IsImage(file.StoredFilename) {
+		h.deleteImageVariants(file.StoredFilename)
+	}
+
+	result := h.DB.Delete(&file)
+	if result.Error != nil {
+		respondError(w, "Failed to delete file metadata", http.StatusInternalServerError)
+		return
+	}
+
+	respondJSON(w, map[string]interface{}{
+		"success": true,
+		"message": "File deleted successfully",
+	})
+
+}
+
+func (h *UploadHandler) deleteImageVariants(storedFilename string) {
+
+	ext := filepath.Ext(storedFilename)
+	nameWithoutEXT := storedFilename[:len(storedFilename)-len(ext)]
+
+	variantName := []string{"thumbnail", "medium", "large"}
+
+	for _, variant := range variantName {
+
+		variantFilename := fmt.Sprintf("%s_%s%s", nameWithoutEXT, variant, ext)
+
+		err := h.Storage.Delete(variantFilename)
+		if err != nil {
+			fmt.Printf("Warning: Failed to delete image variant %s: %v\n", variantFilename, err)
+		}
+
+	}
+
 }

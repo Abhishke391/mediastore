@@ -80,7 +80,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var apiKeys []map[string]interface{}
+	// var apiKeys []map[string]interface{}
 
 	respondJSON(w, map[string]interface{}{
 		"success": true,

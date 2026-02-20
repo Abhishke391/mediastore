@@ -8,6 +8,7 @@ import (
 	"github.com/Abhishke391/mediastore/internal/config"
 	"github.com/Abhishke391/mediastore/internal/database"
 	"github.com/Abhishke391/mediastore/internal/handlers"
+	"github.com/Abhishke391/mediastore/internal/middleware"
 	"github.com/Abhishke391/mediastore/internal/services"
 	"github.com/Abhishke391/mediastore/internal/storage"
 	"github.com/gorilla/mux"
@@ -24,19 +25,25 @@ func main() {
 	}
 
 	authService := services.NewAuthService(database.GetDB())
+	imageService := services.NewImageService(cfg.UploadPath)
 	store := storage.NewDiskStorage(cfg.UploadPath)
 
 	authHandler := handlers.NewAuthHandler(authService)
-	uploadHandler := handlers.NewUploadHandler(store, database.GetDB(), cfg.BaseURL)
+	uploadHandler := handlers.NewUploadHandler(store, database.GetDB(), cfg.BaseURL, imageService)
 
 	router := mux.NewRouter()
 
-	router.HandleFunc("/api/upload", uploadHandler.Upload).Methods("POST")
 	router.HandleFunc("/files/{filename}", uploadHandler.ServeFile).Methods("GET")
-	router.HandleFunc("/api/files", uploadHandler.ListFiles).Methods("GET")
 	router.HandleFunc("/health", healthCheck).Methods("GET")
 	router.HandleFunc("/api/auth/login", authHandler.Login).Methods("POST")
 	router.HandleFunc("/api/auth/register", authHandler.Register).Methods("POST")
+
+	// protected routes 
+	protected := router.PathPrefix("/api").Subrouter()
+	protected.Use(middleware.AuthMiddleware(authService))
+	protected.HandleFunc("/upload", uploadHandler.Upload).Methods("POST")
+	protected.HandleFunc("/files", uploadHandler.ListFiles).Methods("GET")
+	protected.HandleFunc("/files/{id}", uploadHandler.DeleteFile).Methods("DELETE")
 
 	fmt.Println("Server ready")
 	fmt.Println("✓ Upload endpoint: http://localhost:8080/api/upload")

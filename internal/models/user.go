@@ -6,7 +6,28 @@ type User struct {
 	ID        uint `json:"id" gorm:"primaryKey"`
 	Email     string `json:"email" gorm:"unique;not null"`
 	Password  string `json:"-" gorm:"not null"`
+	StorageUsed int64 `json:"storage_used" gorm:"default:0"`
+	StorageLimit int64 `json:"storage_limit" gorm:"default:1073741824"` // 1GB default
 	CreatedAt time.Time `json:"created_at"`
+}
+
+func (u User) StorageUsedMB() float64 {
+	return float64(u.StorageUsed) / (1024 * 1024)
+}
+
+func (u User) StorageLimitMB() float64 {
+	return float64(u.StorageLimit) / (1024 * 1024)
+}
+
+func (u User) StorageUsagePercent() float64 {
+	if u.StorageLimit == 0 {
+		return 0
+	}
+	return (float64(u.StorageUsed) / float64(u.StorageLimit)) * 100
+}
+
+func (u User) HasStorageSpace(fileSize int64) bool {
+	return u.StorageUsed+fileSize <= u.StorageLimit
 }
 
 type APIKey struct {
