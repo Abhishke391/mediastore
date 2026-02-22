@@ -29,7 +29,9 @@ func main() {
 	store := storage.NewDiskStorage(cfg.UploadPath)
 
 	authHandler := handlers.NewAuthHandler(authService)
+	accountHandler := handlers.NewAccountHandler()
 	uploadHandler := handlers.NewUploadHandler(store, database.GetDB(), cfg.BaseURL, imageService)
+	apiKeyHandler := handlers.NewAPIKeyHandler(authService, database.GetDB())
 
 	router := mux.NewRouter()
 
@@ -44,6 +46,12 @@ func main() {
 	protected.HandleFunc("/upload", uploadHandler.Upload).Methods("POST")
 	protected.HandleFunc("/files", uploadHandler.ListFiles).Methods("GET")
 	protected.HandleFunc("/files/{id}", uploadHandler.DeleteFile).Methods("DELETE")
+	protected.HandleFunc("/account", accountHandler.GetAccount).Methods("GET")
+	
+	protected.HandleFunc("/keys", apiKeyHandler.ListAPIKeys).Methods("GET")           
+	protected.HandleFunc("/keys", apiKeyHandler.GenerateAPIKey).Methods("POST")       
+	protected.HandleFunc("/keys/{id}", apiKeyHandler.RevokeAPIKey).Methods("DELETE")  
+	protected.HandleFunc("/keys/{id}", apiKeyHandler.UpdateKeyName).Methods("PATCH")
 
 	fmt.Println("Server ready")
 	fmt.Println("✓ Upload endpoint: http://localhost:8080/api/upload")
