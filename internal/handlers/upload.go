@@ -361,3 +361,69 @@ func (h *UploadHandler) deleteImageVariants(storedFilename string) {
 		}
 	}
 }
+
+func (h *UploadHandler) UpdateFile(w http.ResponseWriter, r *http.Request) {
+	vars := mux.Vars(r)
+	fileID := vars["id"]
+
+	if fileID == "" {
+		respondError(w, "ID must be required", http.StatusBadRequest)
+		return
+	}
+
+	var req struct {
+		OrginalName string `json:"original_name"`
+	}
+
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		respondError(w, "Original name cannot be empty", http.StatusBadRequest)
+		return
+	}
+
+	var file models.File
+	result := h.DB.First(&file, fileID)
+	if result.Error != nil {
+		respondError(w, "File not found", http.StatusNotFound)
+		return
+	}
+
+	userId := getUserID(r)
+	if file.UserID != userId {
+		respondError(w, "Not authorized to update this file", http.StatusForbidden)
+		return
+	}
+
+	tx := h.DB.Begin()
+
+	if err := tx.Model(&file).Where("id = ?", fileID).Update("original_name", req.OrginalName).Error; err != nil {
+		tx.Rollback()
+		respondError(w, "Failed to update file name", http.StatusInternalServerError)
+		return
+	}
+
+	tx.Commit()
+
+	response := map[string]interface{}{
+		"id":            file.ID,
+		"original_name": file.OriginalName,
+		"size":          file.Size,
+		"size_mb":       file.SizeInMB(),
+		"type":          file.FileType,
+		"url":           file.PublicURL(h.BaseURL),
+		"uploaded_at":   file.UploadedAt,
+	}
+
+	if h.ImageService.IsImage(file.StoredFilename) {
+		variants := h.buildVariantURLs(file.StoredFilename)
+		if len(variants) > 0 {
+			response["variants"] = variants
+		}
+	}
+
+	respondJSON(w, map[string]interface{}{
+		"success": true,
+		"message": "File uploaded successfully",
+		"file": response,
+	})
+
+}

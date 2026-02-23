@@ -1,35 +1,154 @@
 package handlers
 
 import (
+	"github.com/Abhishke391/mediastore/internal/middleware"
+	"github.com/Abhishke391/mediastore/internal/models"
 	"net/http"
 
-	"github.com/Abhishke391/mediastore/internal/middleware"
+	"gorm.io/gorm"
 )
 
-type AccountHandler struct {}
-
-func NewAccountHandler() *AccountHandler {
-	return &AccountHandler{}
+// AccountHandler handles account-related endpoints
+type AccountHandler struct {
+	DB *gorm.DB
 }
 
-func (h *AccountHandler) GetAccount(w http.ResponseWriter, r *http.Request) {
+// NewAccountHandler creates a new account handler
+func NewAccountHandler(db *gorm.DB) *AccountHandler {
+	return &AccountHandler{
+		DB: db,
+	}
+}
 
+// GetAccount handles GET /api/account
+func (h *AccountHandler) GetAccount(w http.ResponseWriter, r *http.Request) {
+	// Get user from context
 	user := middleware.GetUserFromContext(r)
 	if user == nil {
 		respondError(w, "Authentication error", http.StatusUnauthorized)
 		return
 	}
 
+	// Return account info
 	respondJSON(w, map[string]interface{}{
 		"success": true,
 		"account": map[string]interface{}{
-			"id":  user.ID,
-			"email": user.Email,
-			"storage_used_mb": user.StorageUsedMB(),
-			"storage_limit_mb": user.StorageLimitMB(),
+			"id":                 user.ID,
+			"email":              user.Email,
+			"storage_used_mb":    user.StorageUsedMB(),
+			"storage_limit_mb":   user.StorageLimitMB(),
 			"storage_percentage": user.StorageUsagePercent(),
-			"created_at": user.CreatedAt,
+			"created_at":         user.CreatedAt,
 		},
 	})
+}
 
+// GetUsageStats handles GET /api/account/stats
+func (h *AccountHandler) GetUsageStats(w http.ResponseWriter, r *http.Request) {
+	// Get user from context
+	user := middleware.GetUserFromContext(r)
+	if user == nil {
+		respondError(w, "Authentication error", http.StatusUnauthorized)
+		return
+	}
+
+	// 1. Total files
+	var totalFiles int64
+	h.DB.Model(&models.File{}).Where("user_id = ?", user.ID).Count(&totalFiles)
+
+	// 2. Total images (files with image types)
+	var totalImages int64
+	h.DB.Model(&models.File{}).
+		Where("user_id = ? AND file_type LIKE ?", user.ID, "image%").
+		Count(&totalImages)
+
+	// 3. Total documents (PDFs, text, etc)
+	var totalDocuments int64
+	h.DB.Model(&models.File{}).
+		Where("user_id = ? AND file_type NOT LIKE ?", user.ID, "image%").
+		Count(&totalDocuments)
+
+	// 4. Largest file
+	var largestFile models.File
+	h.DB.Where("user_id = ?", user.ID).
+		Order("size DESC").
+		Limit(1).
+		First(&largestFile)
+
+	// 5. Oldest file
+	var oldestFile models.File
+	h.DB.Where("user_id = ?", user.ID).
+		Order("uploaded_at ASC").
+		Limit(1).
+		First(&oldestFile)
+
+	// 6. Newest file
+	var newestFile models.File
+	h.DB.Where("user_id = ?", user.ID).
+		Order("uploaded_at DESC").
+		Limit(1).
+		First(&newestFile)
+
+	// 7. Files by type breakdown
+	var filesByType []struct {
+		FileType string `json:"type"`
+		Count    int64  `json:"count"`
+	}
+	h.DB.Model(&models.File{}).
+		Select("file_type as type, COUNT(*) as count").
+		Where("user_id = ?", user.ID).
+		Group("file_type").
+		Scan(&filesByType)
+
+	// 8. Recent uploads (last 7 days activity)
+	var recentUploads []struct {
+		Date  string `json:"date"`
+		Count int64  `json:"count"`
+	}
+	h.DB.Model(&models.File{}).
+		Select("DATE(uploaded_at) as date, COUNT(*) as count").
+		Where("user_id = ? AND uploaded_at >= DATE('now', '-7 days')", user.ID).
+		Group("DATE(uploaded_at)").
+		Order("date DESC").
+		Scan(&recentUploads)
+
+	// Build response
+	stats := map[string]interface{}{
+		"total_files":       totalFiles,
+		"total_images":      totalImages,
+		"total_documents":   totalDocuments,
+		"storage_used_mb":   user.StorageUsedMB(),
+		"storage_limit_mb":  user.StorageLimitMB(),
+		"files_by_type":     filesByType,
+		"recent_uploads":    recentUploads,
+	}
+
+	// Add largest file if exists
+	if largestFile.ID != 0 {
+		stats["largest_file"] = map[string]interface{}{
+			"name":    largestFile.OriginalName,
+			"size_mb": largestFile.SizeInMB(),
+		}
+	}
+
+	// Add oldest file if exists
+	if oldestFile.ID != 0 {
+		stats["oldest_file"] = map[string]interface{}{
+			"name":        oldestFile.OriginalName,
+			"uploaded_at": oldestFile.UploadedAt,
+		}
+	}
+
+	// Add newest file if exists
+	if newestFile.ID != 0 {
+		stats["newest_file"] = map[string]interface{}{
+			"name":        newestFile.OriginalName,
+			"uploaded_at": newestFile.UploadedAt,
+		}
+	}
+
+	respondJSON(w, map[string]interface{}{
+		"success": true,
+		"stats":   stats,
+	})
 }
