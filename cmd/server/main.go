@@ -24,50 +24,70 @@ func main() {
 		log.Fatal("Failed to connect to database:", err)
 	}
 
+	database.Migrate()
+
+	diskStorage := storage.NewDiskStorage("./uploads")
 	authService := services.NewAuthService(database.GetDB())
 	imageService := services.NewImageService(cfg.UploadPath)
-	store := storage.NewDiskStorage(cfg.UploadPath)
-
+	loggerService := services.NewLoggerService(database.GetDB())
+	transformService := services.NewTransformService("./uploads/cache")
+	
 	authHandler := handlers.NewAuthHandler(authService)
 	accountHandler := handlers.NewAccountHandler(database.GetDB())
-	uploadHandler := handlers.NewUploadHandler(store, database.GetDB(), cfg.BaseURL, imageService)
+	uploadHandler := &handlers.UploadHandler{
+		Storage:          diskStorage,
+		DB:               database.GetDB(),
+		BaseURL:          cfg.BaseURL,
+		ImageService:     imageService,
+		TransformService: transformService, 
+	}
 	apiKeyHandler := handlers.NewAPIKeyHandler(authService, database.GetDB())
+	logsHandler := handlers.NewLogsHandler(database.GetDB())
 
 	router := mux.NewRouter()
 
+	router.Use(middleware.LoggingMiddleware(loggerService))
+	router.Use(middleware.SecurityHeadersMiddleware)
+	router.Use(middleware.CORSMiddleware)
+	router.Use(middleware.RateLimitMiddleware())
+
+	router.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte(`{"status":"ok","message":"MediaStore is running"}`))
+	}).Methods("GET")
+
 	router.HandleFunc("/files/{filename}", uploadHandler.ServeFile).Methods("GET")
-	router.HandleFunc("/health", healthCheck).Methods("GET")
 	router.HandleFunc("/api/auth/login", authHandler.Login).Methods("POST")
 	router.HandleFunc("/api/auth/register", authHandler.Register).Methods("POST")
 
 	// protected routes 
 	protected := router.PathPrefix("/api").Subrouter()
 	protected.Use(middleware.AuthMiddleware(authService))
-	protected.HandleFunc("/upload", uploadHandler.Upload).Methods("POST")
-	protected.HandleFunc("/files", uploadHandler.ListFiles).Methods("GET")
-	protected.HandleFunc("/file/{id}", uploadHandler.UpdateFile).Methods("PATCH")
-	protected.HandleFunc("/files/{id}", uploadHandler.DeleteFile).Methods("DELETE")
+
+	fileRoute := protected.PathPrefix("").Subrouter()
+	fileRoute.Use(middleware.APIRateLimitMiddleware())
+	fileRoute.HandleFunc("/upload", uploadHandler.Upload).Methods("POST")
+	fileRoute.HandleFunc("/file/{id}", uploadHandler.UpdateFile).Methods("PATCH")
+	fileRoute.HandleFunc("/files/{id}", uploadHandler.DeleteFile).Methods("DELETE")
 
 	protected.HandleFunc("/account", accountHandler.GetAccount).Methods("GET")
 	protected.HandleFunc("/account/stats", accountHandler.GetUsageStats).Methods("GET") 
+
+	protected.HandleFunc("/files", uploadHandler.ListFiles).Methods("GET")
 
 	protected.HandleFunc("/keys", apiKeyHandler.ListAPIKeys).Methods("GET")           
 	protected.HandleFunc("/keys", apiKeyHandler.GenerateAPIKey).Methods("POST")       
 	protected.HandleFunc("/keys/{id}", apiKeyHandler.RevokeAPIKey).Methods("DELETE")  
 	protected.HandleFunc("/keys/{id}", apiKeyHandler.UpdateKeyName).Methods("PATCH")
+
+	protected.HandleFunc("/logs", logsHandler.GetLogs).Methods("GET")
 	
-
-
-
 	fmt.Println("Server ready")
-	fmt.Println("✓ Upload endpoint: http://localhost:8080/api/upload")
-	fmt.Println("✓ Health check: http://localhost:8080/health")
+	fmt.Println("✓ Upload endpoint: http://localhost:8081/api/upload")
+	fmt.Println("✓ Health check: http://localhost:8081/health")
 
 	log.Fatal(http.ListenAndServe(":"+cfg.Port, router))
 
 }
 
-func healthCheck(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
-	w.Write([]byte(`{"status":"healthy","service":"mediastore"}`))
-}

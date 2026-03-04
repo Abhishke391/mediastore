@@ -40,3 +40,19 @@ type APIKey struct {
 	CreatedAt time.Time `json:"created_at"`
 	User     User    `json:"user" gorm:"foreignKey:UserID"` 
 }
+
+type LogEntry struct {
+	ID         uint           `json:"id" gorm:"primaryKey"`
+	UserID     *uint          `json:"user_id" gorm:"index"` 
+	Method     string         `json:"method"`
+	RequestURI string         `json:"request_uri"`
+	Status     int            `json:"status"`
+	Duration   int64          `json:"duration"` 
+	RemoteAddr string         `json:"remote_addr"`
+	UserAgent  string         `json:"user_agent"` 
+	Timestamp  time.Time      `json:"timestamp" gorm:"index"`
+}
+
+func (l LogEntry) DurationMS() float64 {
+	return float64(l.Duration) / 1000000
+}

@@ -44,3 +44,12 @@ func Connect(dbPath string) error {
 func GetDB() *gorm.DB {
 	return DB
 }
+
+func Migrate() error {
+	return DB.AutoMigrate(
+		&models.User{},
+		&models.APIKey{},
+		&models.File{},
+		&models.LogEntry{}, 
+	)
+}

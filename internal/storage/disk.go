@@ -11,6 +11,7 @@ type DiskStorage struct {
 }
 
 func NewDiskStorage(basePath string) *DiskStorage {
+	os.MkdirAll(basePath, 0755)
 	return &DiskStorage{
 		BasePath: basePath,
 	}
@@ -49,4 +50,8 @@ func (d *DiskStorage) Exists(filename string) bool {
 	fullPath := filepath.Join(d.BasePath, filename)
 	_, err := os.Stat(fullPath)
 	return err == nil
+}
+
+func (d *DiskStorage) GetBasePath() string {
+	return d.BasePath
 }

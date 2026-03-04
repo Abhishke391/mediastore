@@ -5,4 +5,5 @@ type Storage interface {
 	Get(filename string) ([]byte, error)
 	Delete(filename string) error
 	Exists(filename string) bool
+	GetBasePath() string
 }

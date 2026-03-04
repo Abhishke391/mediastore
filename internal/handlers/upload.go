@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
+	"os"
 	"path/filepath"
 	"time"
 
@@ -22,6 +24,7 @@ type UploadHandler struct {
 	DB 	*gorm.DB
 	BaseURL string
 	ImageService *services.ImageService
+	TransformService *services.TransformService
 }
 
 func NewUploadHandler(storage storage.Storage, db *gorm.DB, baseURL string, imageService *services.ImageService) *UploadHandler {
@@ -155,32 +158,39 @@ func (h *UploadHandler) ServeFile(w http.ResponseWriter, r *http.Request) {
 	vars := mux.Vars(r)
 	filename := vars["filename"]
 
-	if filename == "" {
-		respondError(w, "Filename required", http.StatusBadRequest)
+	// Build file path
+	filePath := filepath.Join(h.Storage.GetBasePath(), filename)
+
+	// Check if file exists
+	if _, err := os.Stat(filePath); os.IsNotExist(err) {
+		http.Error(w, "File not found", http.StatusNotFound)
 		return
 	}
 
-	// 2. Check if file exists in database
-	var file models.File
-	result := h.DB.Where("stored_filename = ?", filename).First(&file)
-	if result.Error != nil {
-		respondError(w, "File not found", http.StatusNotFound)
-		return
+	// Check if there are transformation parameters
+	if len(r.URL.Query()) > 0 {
+		// Only transform images
+		if h.ImageService.IsImage(filename) {
+			h.serveTransformedImage(w, r, filePath)
+			return
+		}
 	}
 
-	// 3. Get file data from storage
-	data, err := h.Storage.Get(filename)
+	// Serve original file
+	http.ServeFile(w, r, filePath)
+}
+
+func (h *UploadHandler) serveTransformedImage(w http.ResponseWriter, r *http.Request, originalPath string) {
+	params := services.ParseTransformParams(r.URL.Query())
+
+	transfromedPath, err := h.TransformService.Transform(originalPath, params)
 	if err != nil {
-		respondError(w, "Failed to read file", http.StatusInternalServerError)
+		log.Printf("Transform error: %v", err)
+		http.Error(w, "Failed to transform image", http.StatusInternalServerError)
 		return
 	}
 
-	// 4. Set content type
-	contentType := detectContentType(filename)
-	w.Header().Set("Content-Type", contentType)
-
-	// 5. Send file
-	w.Write(data)
+	http.ServeFile(w, r, transfromedPath)
 }
 
 func (h *UploadHandler) ListFiles(w http.ResponseWriter, r *http.Request) {
