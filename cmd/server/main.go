@@ -15,7 +15,7 @@ import (
 )
 
 func main() {
-	
+
 	cfg := config.LoadConfig()
 	fmt.Printf("Starting MediaStore on port %s...\n", cfg.Port)
 
@@ -24,13 +24,12 @@ func main() {
 		log.Fatal("Failed to connect to database:", err)
 	}
 
-
 	diskStorage := storage.NewDiskStorage("./uploads")
 	authService := services.NewAuthService(database.GetDB())
 	imageService := services.NewImageService(cfg.UploadPath)
 	loggerService := services.NewLoggerService(database.GetDB())
 	transformService := services.NewTransformService("./uploads/cache")
-	
+
 	authHandler := handlers.NewAuthHandler(authService, database.GetDB())
 	accountHandler := handlers.NewAccountHandler(database.GetDB())
 	uploadHandler := &handlers.UploadHandler{
@@ -38,7 +37,7 @@ func main() {
 		DB:               database.GetDB(),
 		BaseURL:          cfg.BaseURL,
 		ImageService:     imageService,
-		TransformService: transformService, 
+		TransformService: transformService,
 	}
 	apiKeyHandler := handlers.NewAPIKeyHandler(authService, database.GetDB())
 	logsHandler := handlers.NewLogsHandler(database.GetDB())
@@ -46,9 +45,8 @@ func main() {
 
 	router := mux.NewRouter()
 
-	router.Use(middleware.LoggingMiddleware(loggerService))
 	router.Use(middleware.SecurityHeadersMiddleware)
-	router.Use(middleware.CORSMiddleware)
+	router.Use(middleware.LoggingMiddleware(loggerService))
 	router.Use(middleware.RateLimitMiddleware())
 
 	router.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
@@ -61,7 +59,7 @@ func main() {
 	router.HandleFunc("/api/auth/login", authHandler.Login).Methods("POST")
 	router.HandleFunc("/api/auth/register", authHandler.Register).Methods("POST")
 
-	// protected routes 
+	// protected routes
 	protected := router.PathPrefix("/api").Subrouter()
 	protected.Use(middleware.AuthMiddleware(authService))
 
@@ -74,17 +72,17 @@ func main() {
 
 	// account and files
 	protected.HandleFunc("/account", accountHandler.GetAccount).Methods("GET")
-	protected.HandleFunc("/account/stats", accountHandler.GetUsageStats).Methods("GET") 
+	protected.HandleFunc("/account/stats", accountHandler.GetUsageStats).Methods("GET")
 	protected.HandleFunc("/files", uploadHandler.ListFiles).Methods("GET")
 
 	// api key management
-	protected.HandleFunc("/keys", apiKeyHandler.ListAPIKeys).Methods("GET")           
-	protected.HandleFunc("/keys", apiKeyHandler.GenerateAPIKey).Methods("POST")       
-	protected.HandleFunc("/keys/{id}", apiKeyHandler.RevokeAPIKey).Methods("DELETE")  
+	protected.HandleFunc("/keys", apiKeyHandler.ListAPIKeys).Methods("GET")
+	protected.HandleFunc("/keys", apiKeyHandler.GenerateAPIKey).Methods("POST")
+	protected.HandleFunc("/keys/{id}", apiKeyHandler.RevokeAPIKey).Methods("DELETE")
 	protected.HandleFunc("/keys/{id}", apiKeyHandler.UpdateKeyName).Methods("PATCH")
 
-	// admin routes 
-	admin := protected.PathPrefix("/api/admin").Subrouter()
+	// admin routes
+	admin := router.PathPrefix("/api/admin").Subrouter()
 	admin.Use(middleware.AuthMiddleware(authService))
 	admin.Use(middleware.AdminMiddleware)
 
@@ -96,12 +94,11 @@ func main() {
 	admin.HandleFunc("/activity", adminHandler.GetRecentLogs).Methods("GET")
 
 	protected.HandleFunc("/logs", logsHandler.GetLogs).Methods("GET")
-	
+
 	fmt.Println("Server ready")
 	fmt.Println("✓ Upload endpoint: http://localhost:8081/api/upload")
 	fmt.Println("✓ Health check: http://localhost:8081/health")
 
-	log.Fatal(http.ListenAndServe(":"+cfg.Port, router))
+	log.Fatal(http.ListenAndServe(":"+cfg.Port, middleware.CORSMiddleware(router)))
 
 }
-

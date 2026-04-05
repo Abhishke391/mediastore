@@ -112,6 +112,11 @@ func (h *AccountHandler) GetUsageStats(w http.ResponseWriter, r *http.Request) {
 		Order("date DESC").
 		Scan(&recentUploads)
 
+	// get total active API keys 
+	var activeAPIKeys int64
+	h.DB.Model(&models.APIKey{}).Where("user_id = ? AND is_active = ?", user.ID, true).Count(&activeAPIKeys)
+
+
 	// Build response
 	stats := map[string]interface{}{
 		"total_files":       totalFiles,
@@ -121,6 +126,7 @@ func (h *AccountHandler) GetUsageStats(w http.ResponseWriter, r *http.Request) {
 		"storage_limit_mb":  user.StorageLimitMB(),
 		"files_by_type":     filesByType,
 		"recent_uploads":    recentUploads,
+		"active_api_keys":   activeAPIKeys,
 	}
 
 	// Add largest file if exists

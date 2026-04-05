@@ -16,7 +16,7 @@ func LoadConfig() *Config {
 		UploadPath: getEnv("UPLOAD_PATH", "./uploads"),
 		MaxFileSize: 10 * 1024 * 1024,
 		DatabasePath: getEnv("DATABASE_PATH", "./mediastore.db"),
-		BaseURL: getEnv("BASE_URL", "http://localhost:8080"),
+		BaseURL: getEnv("BASE_URL", "http://localhost:8081"),
 	}
 }
 
