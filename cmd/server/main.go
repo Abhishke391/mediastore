@@ -24,7 +24,6 @@ func main() {
 		log.Fatal("Failed to connect to database:", err)
 	}
 
-	database.Migrate()
 
 	diskStorage := storage.NewDiskStorage("./uploads")
 	authService := services.NewAuthService(database.GetDB())
@@ -43,6 +42,7 @@ func main() {
 	}
 	apiKeyHandler := handlers.NewAPIKeyHandler(authService, database.GetDB())
 	logsHandler := handlers.NewLogsHandler(database.GetDB())
+	adminHandler := handlers.NewAdminHandler(database.GetDB())
 
 	router := mux.NewRouter()
 
@@ -65,21 +65,35 @@ func main() {
 	protected := router.PathPrefix("/api").Subrouter()
 	protected.Use(middleware.AuthMiddleware(authService))
 
+	// file operations
 	fileRoute := protected.PathPrefix("").Subrouter()
 	fileRoute.Use(middleware.APIRateLimitMiddleware())
 	fileRoute.HandleFunc("/upload", uploadHandler.Upload).Methods("POST")
 	fileRoute.HandleFunc("/file/{id}", uploadHandler.UpdateFile).Methods("PATCH")
 	fileRoute.HandleFunc("/files/{id}", uploadHandler.DeleteFile).Methods("DELETE")
 
+	// account and files
 	protected.HandleFunc("/account", accountHandler.GetAccount).Methods("GET")
 	protected.HandleFunc("/account/stats", accountHandler.GetUsageStats).Methods("GET") 
-
 	protected.HandleFunc("/files", uploadHandler.ListFiles).Methods("GET")
 
+	// api key management
 	protected.HandleFunc("/keys", apiKeyHandler.ListAPIKeys).Methods("GET")           
 	protected.HandleFunc("/keys", apiKeyHandler.GenerateAPIKey).Methods("POST")       
 	protected.HandleFunc("/keys/{id}", apiKeyHandler.RevokeAPIKey).Methods("DELETE")  
 	protected.HandleFunc("/keys/{id}", apiKeyHandler.UpdateKeyName).Methods("PATCH")
+
+	// admin routes 
+	admin := protected.PathPrefix("/api/admin").Subrouter()
+	admin.Use(middleware.AuthMiddleware(authService))
+	admin.Use(middleware.AdminMiddleware)
+
+	admin.HandleFunc("/users", adminHandler.GetAllUsers).Methods("GET")
+	admin.HandleFunc("/users/{id}", adminHandler.GetUserDetails).Methods("GET")
+	admin.HandleFunc("/users/{id}", adminHandler.UpdateUser).Methods("PATCH")
+	admin.HandleFunc("/users/{id}", adminHandler.DeleteUser).Methods("DELETE")
+	admin.HandleFunc("/stats", adminHandler.GetSystemStats).Methods("GET")
+	admin.HandleFunc("/activity", adminHandler.GetRecentLogs).Methods("GET")
 
 	protected.HandleFunc("/logs", logsHandler.GetLogs).Methods("GET")
 	
