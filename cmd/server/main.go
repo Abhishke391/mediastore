@@ -32,7 +32,7 @@ func main() {
 	loggerService := services.NewLoggerService(database.GetDB())
 	transformService := services.NewTransformService("./uploads/cache")
 	
-	authHandler := handlers.NewAuthHandler(authService)
+	authHandler := handlers.NewAuthHandler(authService, database.GetDB())
 	accountHandler := handlers.NewAccountHandler(database.GetDB())
 	uploadHandler := &handlers.UploadHandler{
 		Storage:          diskStorage,
