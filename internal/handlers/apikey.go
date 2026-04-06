@@ -222,3 +222,35 @@ func (h *APIKeyHandler) UpdateKeyName(w http.ResponseWriter, r *http.Request) {
 	})
 
 }
+
+func (h *APIKeyHandler) ViewAPIKey(w http.ResponseWriter, r *http.Request) {
+	user := middleware.GetUserFromContext(r)
+	if user == nil {
+		respondError(w, "Authorization failed", http.StatusUnauthorized)
+		return
+	}
+	vars := mux.Vars(r)
+	keyID := vars["id"]
+
+	if keyID == "" {
+		respondError(w, "API key ID is required", http.StatusBadRequest)
+		return
+	}
+
+	var apiKey models.APIKey
+	if err := h.DB.First(&apiKey, keyID).Error; err != nil {
+		respondError(w, "API key not found", http.StatusNotFound)
+		return
+	}
+
+	if apiKey.UserID != user.ID {
+		respondError(w, "Key is not belonged to the user", http.StatusForbidden)
+		return
+	}
+
+	respondJSON(w, map[string]interface{}{
+		"success": true,
+		"key": apiKey,
+	})
+
+}

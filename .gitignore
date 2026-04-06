@@ -1,0 +1,67 @@
+# Binaries
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Test binary
+*.test
+
+# Output of the go coverage tool
+*.out
+coverage.*
+*.coverprofile
+profile.cov
+
+# Dependency directories (uncomment if you use it)
+# vendor/
+
+# Go workspace
+go.work
+go.work.sum
+
+# Environment variables
+.env
+.env*.local
+
+# Air (hot reload tool) temporary files
+tmp/
+.air/
+
+# Build artifacts
+/bin/
+/build/
+
+# Database files (especially dev/local SQLite)
+*.db
+*.sqlite
+*.sqlite3
+mediastore.db
+
+# Uploads and temporary user-generated content
+uploads/
+tmp/
+
+# Logs
+*.log
+logs/
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# IDE / Editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Other temporary files
+test.txt   # remove this line if you want to track test.txt

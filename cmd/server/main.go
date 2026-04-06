@@ -80,6 +80,7 @@ func main() {
 	protected.HandleFunc("/keys", apiKeyHandler.GenerateAPIKey).Methods("POST")
 	protected.HandleFunc("/keys/{id}", apiKeyHandler.RevokeAPIKey).Methods("DELETE")
 	protected.HandleFunc("/keys/{id}", apiKeyHandler.UpdateKeyName).Methods("PATCH")
+	protected.HandleFunc("/view/key/{id}", apiKeyHandler.ViewAPIKey).Methods("GET")
 
 	// admin routes
 	admin := router.PathPrefix("/api/admin").Subrouter()
