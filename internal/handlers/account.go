@@ -1,9 +1,11 @@
 package handlers
 
 import (
+	"encoding/json"
+	"net/http"
+
 	"github.com/Abhishke391/mediastore/internal/middleware"
 	"github.com/Abhishke391/mediastore/internal/models"
-	"net/http"
 
 	"gorm.io/gorm"
 )
@@ -156,5 +158,38 @@ func (h *AccountHandler) GetUsageStats(w http.ResponseWriter, r *http.Request) {
 	respondJSON(w, map[string]interface{}{
 		"success": true,
 		"stats":   stats,
+	})
+}
+
+func (h *AccountHandler) SaveProfileInfo(w http.ResponseWriter, r *http.Request) {
+	user := middleware.GetUserFromContext(r)
+	if user == nil {
+		respondError(w, "Authentication error", http.StatusUnauthorized)
+		return
+	}
+
+	var req struct {
+		Name string `json:"name"`
+	}
+
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		respondError(w, "Invalid request body", http.StatusBadRequest)
+		return
+	}
+
+	if req.Name == "" {
+		respondError(w, "Name is required", http.StatusBadRequest)
+		return
+	}
+
+	//update user name
+	if err := h.DB.Model(&user).Update("name", req.Name).Error; err != nil {
+		respondError(w, "Failed to update profile", http.StatusInternalServerError)
+		return
+	}
+
+	respondJSON(w, map[string]interface{}{
+		"success": true,
+		"user": user,
 	})
 }
