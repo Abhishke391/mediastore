@@ -6,6 +6,7 @@ import (
 
 	"github.com/Abhishke391/mediastore/internal/middleware"
 	"github.com/Abhishke391/mediastore/internal/models"
+	"golang.org/x/crypto/bcrypt"
 
 	"gorm.io/gorm"
 )
@@ -191,5 +192,53 @@ func (h *AccountHandler) SaveProfileInfo(w http.ResponseWriter, r *http.Request)
 	respondJSON(w, map[string]interface{}{
 		"success": true,
 		"user": user,
+	})
+}
+
+// function to reset user password
+func (h *AccountHandler) ResetPassword(w http.ResponseWriter, r *http.Request) {
+	user := middleware.GetUserFromContext(r)
+	if user == nil {
+		respondError(w, "Authentication error", http.StatusUnauthorized)
+		return
+	}
+
+	var req struct {
+		CurrentPassword string `json:"current_password"`
+		NewPassword     string `json:"new_password"`
+	}
+
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		respondError(w, "Invalid request body", http.StatusBadRequest)
+		return
+	}
+
+	if req.CurrentPassword == "" || req.NewPassword == "" {
+		respondError(w, "Current and new password are required", http.StatusBadRequest)
+		return
+	}
+
+	//verify current password
+	if err := bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(req.CurrentPassword)); err != nil {
+		respondError(w, "Current password is incorrect", http.StatusUnauthorized)
+		return
+	}
+
+	//hash new password
+	newHashedPassword, err := bcrypt.GenerateFromPassword([]byte(req.NewPassword), bcrypt.DefaultCost)
+	if err != nil {
+		respondError(w, "Failed to hash new password", http.StatusInternalServerError)
+		return
+	}
+
+	//update password in database
+	if err := h.DB.Model(&user).Update("password", string(newHashedPassword)).Error; err != nil {
+		respondError(w, "Failed to update password", http.StatusInternalServerError)
+		return
+	}
+
+	respondJSON(w, map[string]interface{}{
+		"success": true,
+		"message": "Password reset success",
 	})
 }

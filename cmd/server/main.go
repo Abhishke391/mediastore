@@ -75,6 +75,7 @@ func main() {
 	protected.HandleFunc("/account/stats", accountHandler.GetUsageStats).Methods("GET")
 	protected.HandleFunc("/files", uploadHandler.ListFiles).Methods("GET")
 	protected.HandleFunc("/account/profile", accountHandler.SaveProfileInfo).Methods("PUT")
+	protected.HandleFunc("/account/password", accountHandler.ResetPassword).Methods("PUT")
 
 	// api key management
 	protected.HandleFunc("/keys", apiKeyHandler.ListAPIKeys).Methods("GET")
