@@ -29,8 +29,12 @@ func main() {
 	imageService := services.NewImageService(cfg.UploadPath)
 	loggerService := services.NewLoggerService(database.GetDB())
 	transformService := services.NewTransformService("./uploads/cache")
+	emailService, err := services.NewEmailService(cfg)
+	if err != nil {
+		log.Fatal("Failed to create email service:", err)
+	}
 
-	authHandler := handlers.NewAuthHandler(authService, database.GetDB())
+	authHandler := handlers.NewAuthHandler(authService, database.GetDB(), emailService)
 	accountHandler := handlers.NewAccountHandler(database.GetDB())
 	uploadHandler := &handlers.UploadHandler{
 		Storage:          diskStorage,

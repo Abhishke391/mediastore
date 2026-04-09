@@ -11,14 +11,16 @@ import (
 )
 
 type AuthHandler struct {
-	AuthService *services.AuthService
-	DB          *gorm.DB
+	AuthService  *services.AuthService
+	DB           *gorm.DB
+	EmailService *services.EmailService
 }
 
-func NewAuthHandler(authService *services.AuthService, db *gorm.DB) *AuthHandler {
+func NewAuthHandler(authService *services.AuthService, db *gorm.DB, emailService *services.EmailService) *AuthHandler {
 	return &AuthHandler{
-		AuthService: authService,
-		DB:          db,
+		AuthService:  authService,
+		DB:           db,
+		EmailService: emailService,
 	}
 }
 
@@ -81,6 +83,9 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		respondError(w, "Failed to generate API key", http.StatusInternalServerError)
 		return
 	}
+
+	// Send welcome email
+	go h.EmailService.SendWelcomeEmail(&user)
 
 	respondJSON(w, map[string]interface{}{
 		"success": true,

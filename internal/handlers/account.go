@@ -224,6 +224,11 @@ func (h *AccountHandler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if len(req.NewPassword) < 8 {
+		respondError(w, "New password must be at least 8 characters", http.StatusBadRequest)
+		return
+	}
+
 	//hash new password
 	newHashedPassword, err := bcrypt.GenerateFromPassword([]byte(req.NewPassword), bcrypt.DefaultCost)
 	if err != nil {
