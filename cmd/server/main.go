@@ -23,15 +23,7 @@ func main() {
 	}
 
 	cfg := config.LoadConfig()
-	fmt.Printf("=== CONFIG DEBUG ===\n")
-	fmt.Printf("UseAppwrite: %v\n", cfg.UseAppwrite)
-	fmt.Printf("AppwriteEndpoint: %s\n", cfg.AppwriteEndpoint)
-	fmt.Printf("AppwriteProjectID: %s\n", cfg.AppwriteProjectID)
-	fmt.Printf("AppwriteBucketID: %s\n", cfg.AppwriteBucketID)
-	fmt.Printf("AppwriteAPIKey: %s\n", cfg.AppwriteAPIKey) // only first 10 chars for safety
-	fmt.Println("====================")
-	fmt.Printf("Starting MediaStore on port %s...\n", cfg.Port)
-
+	
 	err := database.Connect(cfg.DatabasePath)
 	if err != nil {
 		log.Fatal("Failed to connect to database:", err)
