@@ -2,6 +2,7 @@ package storage
 
 import (
 	"fmt"
+	"log"
 	"os"
 
 	"github.com/appwrite/sdk-for-go/appwrite"
@@ -85,7 +86,7 @@ func (a *AppwriteStorage) Exists(filename string) bool {
 
 func (a *AppwriteStorage) Delete(filename string) error {
 	// filename = Appwrite file ID
-	_,err := a.storage.DeleteFile(a.bucketID, filename)
+	_, err := a.storage.DeleteFile(a.bucketID, filename)
 	if err != nil {
 		return fmt.Errorf("failed to delete file from Appwrite: %w", err)
 	}
@@ -98,4 +99,14 @@ func (a *AppwriteStorage) GetBasePath() string {
 
 func (a *AppwriteStorage) GetFileURL(fileID string) string {
 	return fmt.Sprintf("%s/storage/buckets/%s/files/%s/view", a.endpoint, a.bucketID, fileID)
+}
+
+func (a *AppwriteStorage) TestConnection() error {
+	log.Println("Testing Appwrite connection...")
+	_, err := a.storage.GetBucket(a.bucketID)
+	if err != nil {
+		return fmt.Errorf("failed to connect to Appwrite: %w", err)
+	}
+	log.Printf("✅ Appwrite bucket '%s' connected successfully!", a.bucketID)
+	return nil
 }

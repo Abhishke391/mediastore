@@ -24,12 +24,12 @@ func main() {
 
 	cfg := config.LoadConfig()
 	fmt.Printf("=== CONFIG DEBUG ===\n")
-fmt.Printf("UseAppwrite: %v\n", cfg.UseAppwrite)
-fmt.Printf("AppwriteEndpoint: %s\n", cfg.AppwriteEndpoint)
-fmt.Printf("AppwriteProjectID: %s\n", cfg.AppwriteProjectID)
-fmt.Printf("AppwriteBucketID: %s\n", cfg.AppwriteBucketID)
-fmt.Printf("AppwriteAPIKey: %s\n", cfg.AppwriteAPIKey) // only first 10 chars for safety
-fmt.Println("====================")
+	fmt.Printf("UseAppwrite: %v\n", cfg.UseAppwrite)
+	fmt.Printf("AppwriteEndpoint: %s\n", cfg.AppwriteEndpoint)
+	fmt.Printf("AppwriteProjectID: %s\n", cfg.AppwriteProjectID)
+	fmt.Printf("AppwriteBucketID: %s\n", cfg.AppwriteBucketID)
+	fmt.Printf("AppwriteAPIKey: %s\n", cfg.AppwriteAPIKey) // only first 10 chars for safety
+	fmt.Println("====================")
 	fmt.Printf("Starting MediaStore on port %s...\n", cfg.Port)
 
 	err := database.Connect(cfg.DatabasePath)
@@ -39,15 +39,16 @@ fmt.Println("====================")
 
 	var fileStorage storage.Storage
 	if cfg.UseAppwrite {
-		fileStorage = storage.NewAppwriteStorage(
+		appStorage := storage.NewAppwriteStorage(
 			cfg.AppwriteEndpoint,
 			cfg.AppwriteProjectID,
 			cfg.AppwriteAPIKey,
 			cfg.AppwriteBucketID,
 		)
-		if fileStorage == nil {
-			log.Fatal("Failed to initialize Appwrite storage")
+		if err := appStorage.TestConnection(); err != nil {
+			log.Fatal("Failed to connect to Appwrite:", err)
 		}
+		fileStorage = appStorage
 	} else {
 		log.Println("Using local disk storage")
 		fileStorage = storage.NewDiskStorage(cfg.UploadPath)
