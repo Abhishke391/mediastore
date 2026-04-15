@@ -11,7 +11,7 @@ type File struct {
 	FileType       string    `json:"file_type"`
 	Size           int64     `json:"size"`
 	UploadedAt     time.Time `json:"uploaded_at"`
-	
+	AppwriteFileID   string    `json:"appwrite_file_id" gorm:"index"`
 	User User `json:"user" gorm:"foreignKey:UserID"`
 }
 

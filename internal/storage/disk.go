@@ -47,9 +47,9 @@ func (d *DiskStorage) Delete(filename string) error {
 }
 
 func (d *DiskStorage) Exists(filename string) bool {
-	fullPath := filepath.Join(d.BasePath, filename)
-	_, err := os.Stat(fullPath)
-	return err == nil
+	path := filepath.Join(d.BasePath, filename)
+	_, err := os.Stat(path)
+	return !os.IsNotExist(err)
 }
 
 func (d *DiskStorage) GetBasePath() string {

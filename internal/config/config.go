@@ -17,10 +17,18 @@ type Config struct {
 	SMTPPass     string
 	SMTPAuth     string
 	SMTPSender   string
+
+	// Appwrite configuration
+	AppwriteEndpoint  string
+	AppwriteProjectID string
+	AppwriteAPIKey    string
+	AppwriteBucketID  string
+	UseAppwrite       bool
 }
 
 func LoadConfig() *Config {
 	smtpPort, _ := strconv.Atoi(getEnv("SMTP_PORT", "587"))
+	useAppWrite := true
 	return &Config{
 		Port:         getEnv("PORT", "8081"),
 		UploadPath:   getEnv("UPLOAD_PATH", "./uploads"),
@@ -33,6 +41,13 @@ func LoadConfig() *Config {
 		SMTPPass:     getEnv("SMTP_PASS", ""),
 		SMTPAuth:     getEnv("SMTP_AUTH", "plain"),
 		SMTPSender:   getEnv("SMTP_SENDER", "noreply@localhost"),
+
+		// Appwrite
+		UseAppwrite:       useAppWrite,
+		AppwriteEndpoint:  getEnv("APPWRITE_ENDPOINT", "https://cloud.appwrite.io/v1"),
+		AppwriteProjectID: getEnv("APPWRITE_PROJECT_ID", ""),
+		AppwriteAPIKey:    getEnv("APPWRITE_API_KEY", ""),
+		AppwriteBucketID:  getEnv("APPWRITE_BUCKET_ID", ""),
 	}
 }
 

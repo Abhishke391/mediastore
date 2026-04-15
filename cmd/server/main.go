@@ -12,11 +12,24 @@ import (
 	"github.com/Abhishke391/mediastore/internal/services"
 	"github.com/Abhishke391/mediastore/internal/storage"
 	"github.com/gorilla/mux"
+	"github.com/joho/godotenv"
 )
 
 func main() {
 
+	dotenvErr := godotenv.Load()
+	if dotenvErr != nil {
+		log.Println("No .env file found, relying on environment variables")
+	}
+
 	cfg := config.LoadConfig()
+	fmt.Printf("=== CONFIG DEBUG ===\n")
+fmt.Printf("UseAppwrite: %v\n", cfg.UseAppwrite)
+fmt.Printf("AppwriteEndpoint: %s\n", cfg.AppwriteEndpoint)
+fmt.Printf("AppwriteProjectID: %s\n", cfg.AppwriteProjectID)
+fmt.Printf("AppwriteBucketID: %s\n", cfg.AppwriteBucketID)
+fmt.Printf("AppwriteAPIKey: %s\n", cfg.AppwriteAPIKey) // only first 10 chars for safety
+fmt.Println("====================")
 	fmt.Printf("Starting MediaStore on port %s...\n", cfg.Port)
 
 	err := database.Connect(cfg.DatabasePath)
@@ -24,7 +37,23 @@ func main() {
 		log.Fatal("Failed to connect to database:", err)
 	}
 
-	diskStorage := storage.NewDiskStorage("./uploads")
+	var fileStorage storage.Storage
+	if cfg.UseAppwrite {
+		fileStorage = storage.NewAppwriteStorage(
+			cfg.AppwriteEndpoint,
+			cfg.AppwriteProjectID,
+			cfg.AppwriteAPIKey,
+			cfg.AppwriteBucketID,
+		)
+		if fileStorage == nil {
+			log.Fatal("Failed to initialize Appwrite storage")
+		}
+	} else {
+		log.Println("Using local disk storage")
+		fileStorage = storage.NewDiskStorage(cfg.UploadPath)
+	}
+
+	// diskStorage := storage.NewDiskStorage("./uploads")
 	authService := services.NewAuthService(database.GetDB())
 	imageService := services.NewImageService(cfg.UploadPath)
 	loggerService := services.NewLoggerService(database.GetDB())
@@ -37,7 +66,7 @@ func main() {
 	authHandler := handlers.NewAuthHandler(authService, database.GetDB(), emailService)
 	accountHandler := handlers.NewAccountHandler(database.GetDB())
 	uploadHandler := &handlers.UploadHandler{
-		Storage:          diskStorage,
+		Storage:          fileStorage,
 		DB:               database.GetDB(),
 		BaseURL:          cfg.BaseURL,
 		ImageService:     imageService,
