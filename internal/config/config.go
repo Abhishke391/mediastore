@@ -11,12 +11,13 @@ type Config struct {
 	MaxFileSize  int64
 	DatabasePath string
 	BaseURL      string
-	SMTPHost     string
-	SMTPPort     int
-	SMTPUser     string
-	SMTPPass     string
-	SMTPAuth     string
-	SMTPSender   string
+
+	SMTPHost    string
+	SMTPPort    int
+	SMTPUser    string
+	SMTPPass    string
+	SMTPFrom    string
+	FrontendURL string
 
 	// Appwrite configuration
 	AppwriteEndpoint  string
@@ -35,12 +36,13 @@ func LoadConfig() *Config {
 		MaxFileSize:  10 * 1024 * 1024,
 		DatabasePath: getEnv("DATABASE_PATH", "./mediastore.db"),
 		BaseURL:      getEnv("BASE_URL", "http://localhost:8081"),
-		SMTPHost:     getEnv("SMTP_HOST", "localhost"),
-		SMTPPort:     smtpPort,
-		SMTPUser:     getEnv("SMTP_USER", ""),
-		SMTPPass:     getEnv("SMTP_PASS", ""),
-		SMTPAuth:     getEnv("SMTP_AUTH", "plain"),
-		SMTPSender:   getEnv("SMTP_SENDER", "noreply@localhost"),
+
+		SMTPHost:    getEnv("SMTP_HOST", "localhost"),
+		SMTPPort:    smtpPort,
+		SMTPUser:    getEnv("SMTP_USER", ""),
+		SMTPPass:    getEnv("SMTP_PASS", ""),
+		SMTPFrom:    getEnv("SMTP_FROM", "noreply@localhost"),
+		FrontendURL: getEnv("FRONTEND_URL", "http://localhost:3000"),
 
 		// Appwrite
 		UseAppwrite:       useAppWrite,

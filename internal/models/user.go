@@ -3,16 +3,20 @@ package models
 import "time"
 
 type User struct {
-	ID           uint      `json:"id" gorm:"primaryKey"`
-	Email        string    `json:"email" gorm:"unique;not null;index"`
-	Password     string    `json:"-" gorm:"not null"`
-	Name         string    `json:"name"`
-	Role         string    `json:"role" gorm:"default:'user';index"` // 'user' or 'admin'
-	IsActive     bool      `json:"is_active" gorm:"default:true"`
-	StorageUsed  int64     `json:"storage_used" gorm:"default:0"`
-	StorageLimit int64     `json:"storage_limit" gorm:"default:1073741824"` // 1GB default
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	ID                     uint      `json:"id" gorm:"primaryKey"`
+	Email                  string    `json:"email" gorm:"unique;not null;index"`
+	Password               string    `json:"-" gorm:"not null"`
+	Name                   string    `json:"name"`
+	Role                   string    `json:"role" gorm:"default:'user';index"`
+	IsActive               bool      `json:"is_active" gorm:"default:false"`
+	EmailVerified          bool      `json:"email_verified" gorm:"default:false"`
+	EmailVerificationToken string    `json:"-" gorm:"index"`
+	PasswordResetToken     string    `json:"-" gorm:"index"`
+	TokenExpiresAt         time.Time `json:"-"`
+	StorageUsed            int64     `json:"storage_used" gorm:"default:0"`
+	StorageLimit           int64     `json:"storage_limit" gorm:"default:1073741824"`
+	CreatedAt              time.Time `json:"created_at"`
+	UpdatedAt              time.Time `json:"updated_at"`
 }
 
 func (u User) StorageUsedMB() float64 {
