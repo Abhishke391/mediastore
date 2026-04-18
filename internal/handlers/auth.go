@@ -14,20 +14,19 @@ import (
 )
 
 type AuthHandler struct {
-	authService  *services.AuthService
-	db           *gorm.DB
+	AuthService  *services.AuthService
+	DB           *gorm.DB
 	emailService *services.EmailService
 }
 
 func NewAuthHandler(authService *services.AuthService, db *gorm.DB, emailService *services.EmailService) *AuthHandler {
 	return &AuthHandler{
-		authService:  authService,
-		db:           db,
+		AuthService:  authService,
+		DB:           db,
 		emailService: emailService,
 	}
 }
 
-// generateToken generates a secure random token
 func generateToken() (string, error) {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
@@ -36,12 +35,12 @@ func generateToken() (string, error) {
 	return hex.EncodeToString(b), nil
 }
 
-// Register creates a new user account (unverified)
+// Register creates a new user account
 func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Name     string `json:"name"`
 		Email    string `json:"email"`
 		Password string `json:"password"`
+		Name     string `json:"name"`
 	}
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -62,7 +61,7 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 
 	// Check if user exists
 	var existingUser models.User
-	if err := h.db.Where("email = ?", req.Email).First(&existingUser).Error; err == nil {
+	if err := h.DB.Where("email = ?", req.Email).First(&existingUser).Error; err == nil {
 		http.Error(w, `{"error":"Email already registered"}`, http.StatusConflict)
 		return
 	}
@@ -94,7 +93,7 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		StorageLimit:           1073741824,                     // 1GB
 	}
 
-	if err := h.db.Create(&user).Error; err != nil {
+	if err := h.DB.Create(&user).Error; err != nil {
 		http.Error(w, `{"error":"Failed to create account"}`, http.StatusInternalServerError)
 		return
 	}
@@ -117,5 +116,61 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 			"email": user.Email,
 			"role":  user.Role,
 		},
+	})
+}
+
+// Login authenticates a user
+func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Email    string `json:"email"`
+		Password string `json:"password"`
+	}
+
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		respondError(w, "Invalid request body", http.StatusBadRequest)
+		return
+	}
+
+	// Find user
+	var user models.User
+	if err := h.DB.Where("email = ?", req.Email).First(&user).Error; err != nil {
+		respondError(w, "Invalid credentials", http.StatusUnauthorized)
+		return
+	}
+
+	// Check if user is active
+	if !user.IsActive {
+		respondError(w, "Account is disabled", http.StatusForbidden)
+		return
+	}
+
+	// Verify password
+	if err := bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(req.Password)); err != nil {
+		respondError(w, "Invalid credentials", http.StatusUnauthorized)
+		return
+	}
+
+	// Get user's first active API key or generate one
+	var apiKey models.APIKey
+	if err := h.DB.Where("user_id = ? AND is_active = ?", user.ID, true).First(&apiKey).Error; err != nil {
+		// No active key, generate one
+		keyStr, err := h.AuthService.GenerateAPIKey(user.ID, "Auto-generated")
+		if err != nil {
+			respondError(w, "Failed to generate API key", http.StatusInternalServerError)
+			return
+		}
+		apiKey.Key = keyStr.Key
+	}
+
+	respondJSON(w, map[string]interface{}{
+		"success": true,
+		"message": "Login successful",
+		"user": map[string]interface{}{
+			"id":    user.ID,
+			"email": user.Email,
+			"name":  user.Name,
+			"role":  user.Role,
+		},
+		"api_key": apiKey.Key,
 	})
 }
