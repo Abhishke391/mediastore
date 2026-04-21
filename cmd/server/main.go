@@ -23,7 +23,7 @@ func main() {
 	}
 
 	cfg := config.LoadConfig()
-	
+
 	err := database.Connect(cfg.DatabasePath)
 	if err != nil {
 		log.Fatal("Failed to connect to database:", err)
@@ -48,6 +48,7 @@ func main() {
 
 	// diskStorage := storage.NewDiskStorage("./uploads")
 	authService := services.NewAuthService(database.GetDB())
+	jwtService := services.NewJWTService(cfg)
 	imageService := services.NewImageService(cfg.UploadPath)
 	loggerService := services.NewLoggerService(database.GetDB())
 	transformService := services.NewTransformService("./uploads/cache")
@@ -56,7 +57,7 @@ func main() {
 		log.Fatal("Failed to create email service:", err)
 	}
 
-	authHandler := handlers.NewAuthHandler(authService, database.GetDB(), emailService)
+	authHandler := handlers.NewAuthHandler(authService, jwtService, database.GetDB(), emailService)
 	accountHandler := handlers.NewAccountHandler(database.GetDB())
 	uploadHandler := &handlers.UploadHandler{
 		Storage:          fileStorage,
@@ -81,13 +82,18 @@ func main() {
 		w.Write([]byte(`{"status":"ok","message":"MediaStore is running"}`))
 	}).Methods("GET")
 
+	//public routes
 	router.HandleFunc("/files/{filename}", uploadHandler.ServeFile).Methods("GET")
 	router.HandleFunc("/api/auth/login", authHandler.Login).Methods("POST")
 	router.HandleFunc("/api/auth/register", authHandler.Register).Methods("POST")
+	router.HandleFunc("/api/auth/verify-email", authHandler.VerifyEmail).Methods("POST")
+	router.HandleFunc("/api/auth/resend-verification", authHandler.ResendVerification).Methods("POST")
+	router.HandleFunc("/api/auth/forgot-password", authHandler.ForgotPassword).Methods("POST")
+	router.HandleFunc("/api/auth/reset-password", authHandler.ResetPassword).Methods("POST")
 
 	// protected routes
 	protected := router.PathPrefix("/api").Subrouter()
-	protected.Use(middleware.AuthMiddleware(authService))
+	protected.Use(middleware.AuthMiddleware(authService, jwtService))
 
 	// file operations
 	fileRoute := protected.PathPrefix("").Subrouter()
@@ -112,7 +118,7 @@ func main() {
 
 	// admin routes
 	admin := router.PathPrefix("/api/admin").Subrouter()
-	admin.Use(middleware.AuthMiddleware(authService))
+	admin.Use(middleware.AuthMiddleware(authService, jwtService))
 	admin.Use(middleware.AdminMiddleware)
 
 	admin.HandleFunc("/users", adminHandler.GetAllUsers).Methods("GET")

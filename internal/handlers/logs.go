@@ -59,9 +59,9 @@ func (h *LogsHandler) GetLogs(w http.ResponseWriter, r *http.Request) {
 		"success": true,
 		"logs":    logs,
 		"pagination": map[string]interface{}{
-			"page":       page,
-			"limit":      limit,
-			"total":      total,
+			"page":        page,
+			"limit":       limit,
+			"total":       total,
 			"total_pages": (total + int64(limit) - 1) / int64(limit),
 		},
 	})

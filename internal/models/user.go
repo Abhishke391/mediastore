@@ -13,6 +13,8 @@ type User struct {
 	EmailVerificationToken string    `json:"-" gorm:"index"`
 	PasswordResetToken     string    `json:"-" gorm:"index"`
 	TokenExpiresAt         time.Time `json:"-"`
+	RefreshToken           string    `json:"-" gorm:"index"`
+	RefreshTokenExpiresAt  time.Time `json:"-"`
 	StorageUsed            int64     `json:"storage_used" gorm:"default:0"`
 	StorageLimit           int64     `json:"storage_limit" gorm:"default:1073741824"`
 	CreatedAt              time.Time `json:"created_at"`

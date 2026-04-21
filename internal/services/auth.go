@@ -21,19 +21,19 @@ func NewAuthService(db *gorm.DB) *AuthService {
 func (s *AuthService) RegisterUser(email, password string) (*models.User, *models.APIKey, error) {
 
 	var existingUser models.User
-	result := s.DB.Where("email = ?", email).First(&existingUser) 
+	result := s.DB.Where("email = ?", email).First(&existingUser)
 	if result.Error == nil {
 		return nil, nil, fmt.Errorf("Email already registered")
 	}
 
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
-	
+
 	if err != nil {
 		return nil, nil, fmt.Errorf("Failed to hash password: %w", err)
 	}
 
 	user := models.User{
-		Email: email,
+		Email:    email,
 		Password: string(hashedPassword),
 	}
 
@@ -50,7 +50,6 @@ func (s *AuthService) RegisterUser(email, password string) (*models.User, *model
 
 }
 
-
 func (s *AuthService) GenerateAPIKey(userID uint, name string) (*models.APIKey, error) {
 
 	keyBytes := make([]byte, 16)
@@ -61,9 +60,9 @@ func (s *AuthService) GenerateAPIKey(userID uint, name string) (*models.APIKey, 
 	key := "sk_live_" + hex.EncodeToString(keyBytes)
 
 	apiKey := models.APIKey{
-		UserID: userID,
-		Key: key,
-		Name: name,
+		UserID:   userID,
+		Key:      key,
+		Name:     name,
 		IsActive: true,
 	}
 
@@ -103,4 +102,8 @@ func (s *AuthService) Login(email, password string) (*models.User, error) {
 		return nil, fmt.Errorf("Invalid credentials")
 	}
 	return &user, nil
+}
+
+func (a *AuthService) GetDB() *gorm.DB {
+	return a.DB
 }

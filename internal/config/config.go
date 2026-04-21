@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"strconv"
+	"time"
 )
 
 type Config struct {
@@ -25,6 +26,11 @@ type Config struct {
 	AppwriteAPIKey    string
 	AppwriteBucketID  string
 	UseAppwrite       bool
+
+	//jwt
+	JWTSecret            string
+	JWTAccessExpiration  time.Duration
+	JWTRefreshExpiration time.Duration
 }
 
 func LoadConfig() *Config {
@@ -50,6 +56,11 @@ func LoadConfig() *Config {
 		AppwriteProjectID: getEnv("APPWRITE_PROJECT_ID", ""),
 		AppwriteAPIKey:    getEnv("APPWRITE_API_KEY", ""),
 		AppwriteBucketID:  getEnv("APPWRITE_BUCKET_ID", ""),
+
+		//jwt
+		JWTSecret:            getEnv("JWT_SECRET", "mediastore_secret"),
+		JWTAccessExpiration:  15 * time.Minute,
+		JWTRefreshExpiration: 7 * 24 * time.Hour,
 	}
 }
 
