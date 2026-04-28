@@ -90,6 +90,8 @@ func main() {
 	router.HandleFunc("/api/auth/resend-verification", authHandler.ResendVerification).Methods("POST")
 	router.HandleFunc("/api/auth/forgot-password", authHandler.ForgotPassword).Methods("POST")
 	router.HandleFunc("/api/auth/reset-password", authHandler.ResetPassword).Methods("POST")
+	router.HandleFunc("/api/auth/refresh", authHandler.RefreshToken).Methods("POST")
+	router.HandleFunc("/api/auth/logout", authHandler.Logout).Methods("POST")
 
 	// protected routes
 	protected := router.PathPrefix("/api").Subrouter()

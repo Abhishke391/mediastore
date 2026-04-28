@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/Abhishke391/mediastore/internal/middleware"
@@ -20,30 +21,33 @@ import (
 )
 
 type UploadHandler struct {
-	Storage storage.Storage
-	DB 	*gorm.DB
-	BaseURL string
-	ImageService *services.ImageService
+	Storage          storage.Storage
+	DB               *gorm.DB
+	BaseURL          string
+	ImageService     *services.ImageService
 	TransformService *services.TransformService
+	FileValidator    *services.FileValidator
 }
 
 func NewUploadHandler(storage storage.Storage, db *gorm.DB, baseURL string, imageService *services.ImageService) *UploadHandler {
 	return &UploadHandler{
-		Storage: storage,
-		DB: db,
-		BaseURL: baseURL,
+		Storage:      storage,
+		DB:           db,
+		BaseURL:      baseURL,
 		ImageService: imageService,
 	}
 }
 
 func (h *UploadHandler) Upload(w http.ResponseWriter, r *http.Request) {
-	// 1. Parse multipart form (max 10MB)
-	err := r.ParseMultipartForm(10 << 20)
-	if err != nil {
-		respondError(w, "File too large", http.StatusBadRequest)
+	user := middleware.GetUserFromContext(r)
+	if user == nil {
+		respondError(w, "Authentication error", http.StatusUnauthorized)
 		return
 	}
-
+	if err := r.ParseMultipartForm(50 << 20); err != nil {
+		respondError(w, "file is too large or invalid form", http.StatusBadRequest)
+		return
+	}
 	// 2. Get the file from form
 	file, header, err := r.FormFile("file")
 	if err != nil {
@@ -58,47 +62,54 @@ func (h *UploadHandler) Upload(w http.ResponseWriter, r *http.Request) {
 		respondError(w, "Failed to read file", http.StatusInternalServerError)
 		return
 	}
+	userPlan := "free"
+	//TODO get user plan from the database
 
-	// 4. Generate unique filename
-	fileID := uuid.New().String()
-	ext := filepath.Ext(header.Filename)
-	storedFilename := fileID + ext
-
-	// 5. Check if user has storage space
-	user := middleware.GetUserFromContext(r)
-	if user == nil {
-		respondError(w, "Authentication error", http.StatusUnauthorized)
+	//security validations
+	if err := h.FileValidator.ValidateFile(header.Filename, data, userPlan); err != nil {
+		respondError(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	fileSize := int64(len(data))
+	if user.StorageUsed+fileSize > user.StorageLimit {
+		respondError(w, "Storage limit exceeded", http.StatusForbidden)
 		return
 	}
 
-	if !user.HasStorageSpace(header.Size) {
-		respondError(w, fmt.Sprintf("Storage limit exceeded. Used: %.2f MB / %.2f MB", 
-			user.StorageUsedMB(), user.StorageLimitMB()), http.StatusForbidden)
-		return
-	}
+	ext := strings.ToLower(filepath.Ext(header.Filename))
+	storedFilename := fmt.Sprintf("%s%s", uuid.New().String(), ext)
 
-	// 6. Save original to storage
-	storagePath, err := h.Storage.Save(storedFilename, data)
+	fileID, err := h.Storage.Save(storedFilename, data)
 	if err != nil {
 		respondError(w, "Failed to save file", http.StatusInternalServerError)
 		return
 	}
 
-	// 7. Create file record in database
-	fileModel := models.File{
+	mimeType := http.DetectContentType(data)
+
+	var fileURL string
+	if appwriteStorage, ok := h.Storage.(*storage.AppwriteStorage); ok {
+		// Using Appwrite - use GetFileURL with file ID
+		fileURL = appwriteStorage.GetFileURL(fileID)
+	} else {
+		// Using disk storage - use filename
+		fileURL = fmt.Sprintf("%s/files/%s", h.BaseURL, storedFilename)
+	}
+	fileRecord := models.File{
 		UserID:         user.ID,
+		Filename:       storedFilename,
 		OriginalName:   header.Filename,
-		StoredFilename: storedFilename,
-		StoragePath:    storagePath,
-		FileType:       header.Header.Get("Content-Type"),
-		Size:           header.Size,
+		AppwriteFileID: fileID, // Store the file ID (Appwrite ID or filename for disk)
+		Size:           fileSize,
+		FileType:       mimeType,
+		StoragePath:    fileURL,
 		UploadedAt:     time.Now(),
 	}
 
 	// 8. Save to database (within a transaction for safety)
 	tx := h.DB.Begin()
 
-	if err := tx.Create(&fileModel).Error; err != nil {
+	if err := tx.Create(&fileRecord).Error; err != nil {
 		tx.Rollback()
 		h.Storage.Delete(storedFilename)
 		respondError(w, "Failed to save file metadata", http.StatusInternalServerError)
@@ -119,7 +130,7 @@ func (h *UploadHandler) Upload(w http.ResponseWriter, r *http.Request) {
 	// 10. If it's an image, process variants in parallel! 🚀
 	var variants []services.ImageVariant
 	if h.ImageService.IsImage(storedFilename) {
-		variants, err = h.ImageService.ProcessImageVariants(storagePath, storedFilename)
+		variants, err = h.ImageService.ProcessImageVariants(fileURL, storedFilename)
 		if err != nil {
 			// Don't fail the upload if variant processing fails
 			// Just log the error
@@ -129,13 +140,13 @@ func (h *UploadHandler) Upload(w http.ResponseWriter, r *http.Request) {
 
 	// 11. Build response with all variants
 	response := map[string]interface{}{
-		"id":            fileModel.ID,
-		"original_name": fileModel.OriginalName,
-		"size":          fileModel.Size,
-		"size_mb":       fileModel.SizeInMB(),
-		"type":          fileModel.FileType,
-		"url":           fileModel.PublicURL(h.BaseURL),
-		"uploaded_at":   fileModel.UploadedAt,
+		"id":            fileRecord.ID,
+		"original_name": fileRecord.OriginalName,
+		"size":          fileRecord.Size,
+		"size_mb":       fileRecord.SizeInMB(),
+		"type":          fileRecord.FileType,
+		"url":           fileRecord.PublicURL(h.BaseURL),
+		"uploaded_at":   fileRecord.UploadedAt,
 	}
 
 	// Add variants if image
@@ -293,6 +304,11 @@ func (h *UploadHandler) buildVariantURLs(storedFilename string) map[string]strin
 }
 
 func (h *UploadHandler) DeleteFile(w http.ResponseWriter, r *http.Request) {
+	user := middleware.GetUserFromContext(r)
+	if user == nil {
+		respondError(w, "Authentication error", http.StatusUnauthorized)
+		return
+	}
 	// 1. Get file ID from URL
 	vars := mux.Vars(r)
 	fileID := vars["id"]
@@ -310,6 +326,11 @@ func (h *UploadHandler) DeleteFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	storageFileID := file.AppwriteFileID
+	if storageFileID == "" {
+		storageFileID = file.Filename
+	}
+
 	// 3. Check ownership (important for security!)
 	userID := getUserID(r)
 	if file.UserID != userID {
@@ -321,7 +342,13 @@ func (h *UploadHandler) DeleteFile(w http.ResponseWriter, r *http.Request) {
 	err := h.Storage.Delete(file.StoredFilename)
 	if err != nil {
 		// Log error but continue - file might already be deleted
-		fmt.Printf("Warning: Failed to delete file from storage: %v\n", err)
+		fmt.Printf("Warning: Failed to delete file from storage with name: %v\n", err)
+		// try with storageFileID
+		err := h.Storage.Delete(storageFileID)
+		if err != nil {
+			respondError(w, "Failed to delete file from storage", http.StatusInternalServerError)
+			return
+		}
 	}
 
 	// 5. If image, delete all variants too
@@ -433,7 +460,7 @@ func (h *UploadHandler) UpdateFile(w http.ResponseWriter, r *http.Request) {
 	respondJSON(w, map[string]interface{}{
 		"success": true,
 		"message": "File uploaded successfully",
-		"file": response,
+		"file":    response,
 	})
 
 }

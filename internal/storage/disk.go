@@ -1,7 +1,6 @@
 package storage
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 )
@@ -18,32 +17,18 @@ func NewDiskStorage(basePath string) *DiskStorage {
 }
 
 func (d *DiskStorage) Save(filename string, data []byte) (string, error) {
-	fullPath := filepath.Join(d.BasePath, filename)
-
-	err := os.WriteFile(fullPath, data, 0644) 
+	path := filepath.Join(d.BasePath, filename)
+	err := os.WriteFile(path, data, 0644)
 	if err != nil {
-		return "", fmt.Errorf("failed to save file: %w", err)
+		return "", err
 	}
-	return fullPath, nil
-}
-
-func (d *DiskStorage) Get(filename string) ([]byte, error) {
-	fullPath := filepath.Join(d.BasePath, filename)
-
-	data, err := os.ReadFile(fullPath)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read file: %w", err)
-	}
-	return data, nil
+	// For disk storage, filename IS the ID
+	return filename, nil
 }
 
 func (d *DiskStorage) Delete(filename string) error {
-	fullPath := filepath.Join(d.BasePath, filename)
-	err := os.Remove(fullPath)
-	if err != nil {
-		return fmt.Errorf("failed to delete file: %w", err)
-	}
-	return nil
+	path := filepath.Join(d.BasePath, filename)
+	return os.Remove(path)
 }
 
 func (d *DiskStorage) Exists(filename string) bool {

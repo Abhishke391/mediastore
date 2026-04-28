@@ -67,7 +67,6 @@ func (a *AppwriteStorage) Save(filename string, data []byte) (string, error) {
 	return uploadedFile.Id, nil
 }
 
-// NEW: Required by Storage interface
 func (a *AppwriteStorage) Get(filename string) ([]byte, error) {
 	// filename = Appwrite file ID
 	fileBytes, err := a.storage.GetFileDownload(a.bucketID, filename)
